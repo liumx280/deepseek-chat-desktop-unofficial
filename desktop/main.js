@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron')
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain, net, screen, session } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -123,6 +123,31 @@ function restoreState() {
   }
 }
 
+// 记住的位置可能落在已经拔掉的外接屏上，这时让 Electron 重新居中
+function fitState(state) {
+  if (!state || typeof state.x !== 'number' || typeof state.y !== 'number') return state
+  const visible = screen.getAllDisplays().some((d) => {
+    const w = d.workArea
+    return state.x + 120 > w.x && state.x + 80 < w.x + w.width && state.y + 60 > w.y && state.y + 40 < w.y + w.height
+  })
+  if (visible) return state
+  const next = { ...state }
+  delete next.x
+  delete next.y
+  return next
+}
+
+// 1.0.10 > 1.0.9：按数字段比较，缺段按 0 计
+function compareVersion(a, b) {
+  const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0)
+  const pb = String(b || '').split('.').map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0)
+    if (d) return d > 0 ? 1 : -1
+  }
+  return 0
+}
+
 function saveState() {
   if (!win || win.isDestroyed()) return
   const b = win.getNormalBounds ? win.getNormalBounds() : win.getBounds()
@@ -133,7 +158,7 @@ function saveState() {
 
 async function createWindow() {
   boot('createWindow start')
-  const state = restoreState()
+  const state = fitState(restoreState())
   win = new BrowserWindow({
     width: state.width,
     height: state.height,
@@ -279,6 +304,69 @@ async function createWindow() {
     return
   }
 
+  // 开发自检：--selftest=<json> 验证麦克风权限与「检查更新」，然后退出
+  const selfArg = process.argv.find((a) => a.startsWith('--selftest='))
+  if (selfArg) {
+    await new Promise((r) => setTimeout(r, 1200))
+    const out = await win.webContents
+      .executeJavaScript(
+        `(async () => {
+          const res = { permission: null, devices: null, update: null };
+          try {
+            const ds = await navigator.mediaDevices.enumerateDevices();
+            res.devices = ds.map(function (d) { return d.kind; }).join(',') || '(none)';
+          } catch (e) { res.devices = 'err ' + e.name + ': ' + e.message; }
+          try {
+            const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+            s.getTracks().forEach(function (t) { t.stop(); });
+            res.permission = 'granted';
+          } catch (e) { res.permission = e.name + ': ' + e.message; }
+          res.bridge = Object.keys(window.dshApp || {}).join('|');
+          try { res.update = await window.dshApp.checkUpdate(); } catch (e) { res.update = 'ipc err ' + e.message; }
+          return JSON.stringify(res);
+        })()`,
+      )
+      .catch((err) => JSON.stringify({ error: String(err) }))
+    fs.writeFileSync(selfArg.slice('--selftest='.length), out)
+    boot('selftest ' + out)
+    const shotPath = selfArg.slice('--selftest='.length).replace(/\.json$/i, '.png')
+    try {
+      const diag = await win.webContents.executeJavaScript(
+        `(async () => {
+          const wait = (ms) => new Promise(function (r) { setTimeout(r, ms); });
+          const all = Array.from(document.querySelectorAll('button, div[class*=title-]'));
+          const gear = all.find(function (e) { return (e.textContent || '').trim() === '设置'; });
+          if (gear) gear.click();
+          await wait(1000);
+          const nav = document.querySelector('#dsa-nav');
+          if (nav) nav.click();
+          await wait(700);
+          const upd = document.querySelector('[data-act=\"update\"]');
+          if (upd) upd.click();
+          await wait(1800);
+          const card = document.querySelector('#dsa-card');
+          const scripts = Array.from(document.querySelectorAll('script[src]')).map(function (s) { return s.getAttribute('src'); });
+          return JSON.stringify({
+            hasUpdateBtn: !!document.querySelector('[data-act=\"update\"]'),
+            hasStatus: !!document.getElementById('dsa-update'),
+            cardLen: card ? card.innerHTML.length : -1,
+            scripts: scripts,
+            tail: card ? card.innerHTML.slice(-420) : '',
+          });
+        })()`,
+      )
+      boot('about diag ' + diag)
+      await new Promise((r) => setTimeout(r, 500))
+      const img = await win.webContents.capturePage()
+      fs.writeFileSync(shotPath, img.toPNG())
+      boot('selftest shot ' + shotPath)
+    } catch (e) {
+      boot('selftest shot failed ' + ((e && e.message) || e))
+    }
+    app.quit()
+    return
+  }
+
   // 开发用：--shot=<png> 截图、--dump=<html> 导出 DOM，做完退出
   const shotArg = process.argv.find((a) => a.startsWith('--shot='))
   const dumpArg = process.argv.find((a) => a.startsWith('--dump='))
@@ -356,6 +444,20 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     boot('app ready')
+
+    // 权限：只放行本机页面的麦克风（语音输入）与剪贴板读取，其余一律拒绝
+    const isOurs = (u) => String(u || '').startsWith('http://127.0.0.1:')
+    const allowed = (permission) =>
+      permission === 'media' || permission === 'audioCapture' || permission === 'clipboard-read'
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+      const url = (details && details.requestingUrl) || (wc && wc.getURL()) || ''
+      const ok = isOurs(url) && allowed(permission)
+      if (!ok) boot('permission denied ' + permission + ' ' + url)
+      callback(ok)
+    })
+    session.defaultSession.setPermissionCheckHandler(
+      (_wc, permission, requestingOrigin) => isOurs(requestingOrigin) && allowed(permission),
+    )
     if (!fs.existsSync(path.join(DIST, 'index.html'))) {
       dialog.showErrorBox('缺少前端资源', '未找到 web/index.html，请先构建 chat-demo。')
       app.quit()
@@ -371,6 +473,31 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('dsh:open-log', () => shell.showItemInFolder(BOOT))
     ipcMain.on('dsh:open-external', (_e, url) => {
       if (/^https?:/i.test(String(url))) shell.openExternal(String(url))
+    })
+    // 检查更新：读 GitHub 最新 release 和当前版本比较，失败时把原因交回面板
+    ipcMain.handle('dsh:check-update', async () => {
+      const current = app.getVersion()
+      const api = 'https://api.github.com/repos/liumx280/deepseek-chat-desktop-unofficial/releases/latest'
+      try {
+        const res = await net.fetch(api, {
+          headers: {
+            accept: 'application/vnd.github+json',
+            'user-agent': 'DeepSeekChatDesktop/' + current,
+          },
+        })
+        if (!res.ok) return { ok: false, current, error: 'HTTP ' + res.status }
+        const j = await res.json()
+        const latest = String(j.tag_name || '').replace(/^v/i, '')
+        return {
+          ok: true,
+          current,
+          latest,
+          newer: compareVersion(latest, current) > 0,
+          url: j.html_url || 'https://github.com/liumx280/deepseek-chat-desktop-unofficial/releases/latest',
+        }
+      } catch (e) {
+        return { ok: false, current, error: String((e && e.message) || e) }
+      }
     })
 
     Menu.setApplicationMenu(Menu.buildFromTemplate([

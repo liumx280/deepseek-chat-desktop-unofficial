@@ -7,7 +7,7 @@ set BT=%SDK%\build-tools\34.0.0
 set PLAT=%SDK%\platforms\android-34\android.jar
 set APP=%WS%\android\app\src\main
 set OUT=%WS%\.tools\apkbuild
-set APKVER=1.0.2
+set APKVER=1.0.4
 set JAVA_HOME=%JDK%
 set PATH=%JAVA_HOME%\bin;%PATH%
 

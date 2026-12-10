@@ -1,5 +1,28 @@
 # 更新记录
 
+## 1.0.3
+
+- 修复手机版启动白屏：ChatInput 引用了未导入的 IconMicOutline16，运行时抛 ReferenceError 导致整页空白。
+- 设置弹窗里的「关于」页签在窄屏下改为自适应宽度，消除横向滚动条。
+- 修复：点「拍照」实际打开相册（第二轮）。WebView 的 `isCaptureEnabled()` 在部分机型上并不可靠，改为页面拦截「拍照」按钮后通过 `addJavascriptInterface` 直接调原生相机，照片以 dataURL 回填给页面；原生侧新增 `FilesProvider`、`ClipData` 授权与 Android 11+ 的 `<queries>` 声明，去掉会误判的 `resolveActivity` 硬判断，并移除多余的 `CAMERA` 权限声明（声明了却没运行时授予，反而会让 `ACTION_IMAGE_CAPTURE` 抛 `SecurityException`）。
+- 修复：点「拍照」实际打开相册。WebView 会忽略 `<input capture>`，现改为 `onShowFileChooser` 里检测 `isCaptureEnabled()` 后直接调起系统相机（`ACTION_IMAGE_CAPTURE` + 自带 `FilesProvider` 输出 `content://` 地址），相机不可用时才回落到文件选择器。
+- 界面：手机版主界面对齐官方 App —— 鲸鱼标志缩小到 34px 并与问候语成组居中，问候语 17px/600，输入卡整体抬高，附件面板保持三卡片布局。
+
+桌面版同步改进：
+
+- 新增：麦克风等网页权限改为显式放行，只允许 `127.0.0.1` 页面的语音输入与剪贴板读取，其余权限一律拒绝。
+- 新增：「设置 → 关于」里增加了「检查更新」，直接读取 GitHub 最新 Release 与当前版本比较，有新版本时给出下载链接。
+- 改进：记住的窗口位置如果落在已经拔掉的显示器上，启动时自动回到本机屏幕居中显示。
+- 版本：Windows 安装包与便携版同样升到 1.0.3。
+
+手机版修复与界面调整：
+
+- **修复：手机版语音输入没反应。** WebView 默认拒绝一切网页权限请求，现已实现 `WebChromeClient.onPermissionRequest`，并在授予 `RECORD_AUDIO` 运行时权限后放行麦克风；拒绝时给出提示。
+- **修复：手机版附件按钮点不开。** 之前没有实现 `onShowFileChooser`，`<input type=file>` 在 WebView 里是死的。现已接管文件选择并支持多选、拍照、相册。
+- 新增：输入框「+」改为底部面板（拍照 / 相册 / 文件），与 DeepSeek App 的手机版交互一致。
+- 界面：移动端问候语改为「你好，让我们开始聊天吧」并加鲸鱼标志；输入框占位符改为「发消息或按住说话」；深度思考 / 智能搜索改成淡蓝色胶囊；顶栏右侧为停止朗读与开启新对话。
+- 版本：`versionCode=3`，`versionName=1.0.3`。
+
 ## 1.0.2
 
 - **修复：端口被占用时会静默换端口**，那等于又一次把浏览器存储搬到新源，数据照样读不到。现在固定 127.0.0.1:17890，被占用时先等 4 秒重试 3 次，仍然失败就明确弹窗告诉你是谁占着、怎么办，不再偷偷换端口。

@@ -1,7 +1,7 @@
 (function () {
   'use strict'
   var app = window.dshApp || null
-  var VERSION = (app && app.version) || '1.0.2'
+  var VERSION = (app && app.version) || '1.0.3'
   var ENV = (app && app.runtime) || 'Android WebView'
   var BRAND = 'DeepSeek Chat'
 
@@ -21,6 +21,7 @@
       '#dsa-mask.open{display:flex}',
       '#dsa-card{width:100%;max-width:420px;max-height:82vh;overflow:auto;background:#fff;border-radius:18px;padding:22px 22px 16px;box-shadow:0 18px 56px rgba(20,26,40,.2);font:400 13.5px/1.75 var(--ds-font-family,system-ui,sans-serif);color:#3c4149}',
       '#dsa-nav[aria-selected="true"]{background:rgba(31,35,41,.06);border-radius:8px}',
+      '#dsa-nav{flex:0 0 auto;width:auto;min-width:0;padding-left:10px;padding-right:10px}',
       '#dsa-card h3{margin:0 0 2px;font-size:17px;font-weight:600;color:#1f2329}',
       '#dsa-card .dsa-sub{margin:0 0 14px;color:#8a8f99;font-size:12.5px}',
       '.dsa-row{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid rgba(31,35,41,.06);font-size:13px}',
@@ -50,7 +51,10 @@
       if (app) {
         actions = '<div class="dsa-actions"><button data-act="data">打开数据文件夹</button>' +
           '<button data-act="log">查看启动日志</button>' +
-          '<button data-act="repo">项目主页</button></div>'
+          '<button data-act="repo">项目主页</button>' +
+          (app.checkUpdate ? '<button data-act="update">检查更新</button>' : '') +
+          '</div>' +
+          '<p class="dsa-note" id="dsa-update"></p>'
       }
       mask = document.createElement('div')
       mask.id = 'dsa-mask'
@@ -81,9 +85,30 @@
           if (act === 'data' && app.openDataFolder) app.openDataFolder()
           else if (act === 'log' && app.openLog) app.openLog()
           else if (act === 'repo') openExternal('https://github.com/liumx280/deepseek-chat-desktop-unofficial')
+          else if (act === 'update' && app.checkUpdate) {
+            var out = document.getElementById('dsa-update')
+            if (out) out.textContent = '正在检查更新…'
+            Promise.resolve(app.checkUpdate()).then(function (r) {
+              var el = document.getElementById('dsa-update')
+              if (!el) return
+              if (!r || !r.ok) {
+                el.textContent = '检查失败：' + ((r && r.error) || '网络不可用') + '。可访问项目主页手动查看最新版本。'
+                return
+              }
+              if (r.newer) {
+                el.innerHTML = '发现新版本 v' + r.latest + '（当前 v' + r.current + '），<a href="#" class="dsa-link">前往下载</a>'
+                var link = el.querySelector('a')
+                if (link) link.addEventListener('click', function (ev) { ev.preventDefault(); openExternal(r.url) })
+              } else {
+                el.textContent = '已是最新版本（v' + r.current + '）'
+              }
+            })
+          }
         })
       }
     }
+    var st = document.getElementById('dsa-update')
+    if (st) st.textContent = ''
     mask.className = 'open'
   }
 

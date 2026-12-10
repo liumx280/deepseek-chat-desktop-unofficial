@@ -24,7 +24,7 @@ chat-demo 本身是一个纯静态的 React 应用，浏览器里直连 `https:/
 ## 特性
 
 - 🖥 原生窗口，支持窗口位置/大小记忆、单实例运行
-- ⓘ 「设置 → 关于」里能看到版本、运行环境、数据目录与日志位置（桌面版可直接打开数据文件夹）
+- ⓘ 「设置 → 关于」里能看到版本、运行环境、数据目录与日志位置（桌面版可直接打开数据文件夹），并可一键检查更新
 - 🔒 全部数据本地：API Key 和聊天记录都存在本机 Chromium 存储里，不经过任何第三方服务器
 - 🎙 语音输入可用（内置服务给了正常的 http origin，麦克风权限是安全上下文下的）
 - 🌗 跟随系统深浅色
@@ -67,7 +67,7 @@ bash scripts/prepare-android-assets.sh
 
 # 2. 编译 + 对齐 + 签名（Windows）
 cd android && cmd //c build-apk.bat
-# 产物: release/DeepSeek-Chat-1.0.2-android.apk
+# 产物: release/DeepSeek-Chat-1.0.3-android.apk
 ```
 
 `build-apk.bat` 默认使用同级的 `.tools/jdk/jdk-17` 和 `.tools/android-sdk`，也可以用环境变量 `JDK` / `SDK` 指到别处。首次运行会用 `keytool` 生成自签名密钥库 `.tools/keystore.jks`——**这个文件不要提交、不要外传**，后续升级包必须用同一个密钥库签名才能覆盖安装。

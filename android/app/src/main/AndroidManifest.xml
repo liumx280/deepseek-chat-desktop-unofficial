@@ -1,10 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.liumx.deepseekchat"
-    android:versionCode="2"
-    android:versionName="1.0.2">
+    android:versionCode="3"
+    android:versionName="1.0.3">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 不申请 CAMERA 权限：拍照委托给系统相机应用；自己声明了却没授予，
+         ACTION_IMAGE_CAPTURE 反而会抛 SecurityException -->
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Android 11+ 包可见性：不声明的话 resolveActivity/queryIntentActivities 看不到相机应用 -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -26,5 +39,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name=".FilesProvider"
+            android:authorities="com.liumx.deepseekchat.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

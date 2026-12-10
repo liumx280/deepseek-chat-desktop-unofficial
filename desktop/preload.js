@@ -9,4 +9,5 @@ contextBridge.exposeInMainWorld('dshApp', {
   openDataFolder: () => ipcRenderer.send('dsh:open-data'),
   openLog: () => ipcRenderer.send('dsh:open-log'),
   openExternal: (url) => ipcRenderer.send('dsh:open-external', String(url)),
+  checkUpdate: () => ipcRenderer.invoke('dsh:check-update'),
 })
